@@ -166,11 +166,6 @@ public abstract class MethodWrapper extends PlatformObject {
 
     protected abstract String getTaskName();
 
-    private void addCallToCache(MethodCall methodCall) {
-        Map<String, MethodCall> cachedCalls = lookupMethod(this.getMethodCall());
-        cachedCalls.put(methodCall.getKey(), methodCall);
-    }
-
 	/**
 	 * Creates a method wrapper for the child of the receiver.
 	 *
@@ -248,8 +243,6 @@ public abstract class MethodWrapper extends PlatformObject {
 
     private void initCalls() {
         this.fElements = new HashMap<>(); //FLLDCIM: MARK — M01 M3_HASH_LANES NEW
-
-        initCacheForMethod();
     }
 
     /**
@@ -263,22 +256,21 @@ public abstract class MethodWrapper extends PlatformObject {
 
     private void performSearch(IProgressMonitor progressMonitor) {
         fElements = findChildren(progressMonitor);
+        Map<String, MethodCall> cachedCalls = new HashMap<>(); //FLLDCIM: MARK — M01 M3_HASH_LANES NEW
 
         for (String string : fElements.keySet()) { //FLLDCIM: MARK — M32 LOOP_TO_LANE LOOP
             checkCanceled(progressMonitor);
 
             MethodCall methodCall = getMethodCallFromMap(fElements, string);
-            addCallToCache(methodCall);
+            cachedCalls.put(methodCall.getKey(), methodCall);
         }
+
+        // Only publish a complete result so cancellation cannot leave a partial cache hit.
+        getMethodCache().put(this.getMethodCall().getKey(), cachedCalls);
     }
 
     private MethodCall getMethodCallFromMap(Map<String, MethodCall> elements, String key) {
         return elements.get(key);
-    }
-
-    private void initCacheForMethod() {
-        Map<String, MethodCall> cachedCalls = new HashMap<>(); //FLLDCIM: MARK — M01 M3_HASH_LANES NEW
-        getMethodCache().put(this.getMethodCall().getKey(), cachedCalls);
     }
 
     /**

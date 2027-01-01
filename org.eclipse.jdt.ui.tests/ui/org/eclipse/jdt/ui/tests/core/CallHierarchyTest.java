@@ -18,17 +18,21 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.core.runtime.OperationCanceledException;
 
 import org.eclipse.jdt.core.IInitializer;
 import org.eclipse.jdt.core.IMember;
@@ -36,6 +40,8 @@ import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
 
 import org.eclipse.jdt.internal.corext.callhierarchy.CallHierarchy;
+import org.eclipse.jdt.internal.corext.callhierarchy.CallerMethodWrapper;
+import org.eclipse.jdt.internal.corext.callhierarchy.MethodCall;
 import org.eclipse.jdt.internal.corext.callhierarchy.MethodWrapper;
 
 import org.eclipse.jdt.ui.tests.callhierarchy.CallHierarchyTestHelper;
@@ -95,6 +101,38 @@ public class CallHierarchyTest {
         expectedSecondLevelMethods.add(helper.getMethod4());
         helper.assertCalls(expectedSecondLevelMethods, wrapper2.getCalls(new NullProgressMonitor()));
     }
+
+	@Test
+	public void cancelledCallSearchDoesNotCachePartialResults() throws Exception {
+		helper.createSimpleClasses();
+		MethodCall first= new MethodCall(helper.getMethod2());
+		MethodCall second= new MethodCall(helper.getMethod3());
+		MethodWrapper wrapper= new CallerMethodWrapper(null, new MethodCall(helper.getMethod1())) {
+			@Override
+			protected Map<String, MethodCall> findChildren(IProgressMonitor monitor) {
+				return Map.of(first.getKey(), first, second.getKey(), second);
+			}
+		};
+
+		NullProgressMonitor monitor= new NullProgressMonitor() {
+			private int checks;
+
+			@Override
+			public boolean isCanceled() {
+				if (++checks == 2)
+					setCanceled(true);
+				return super.isCanceled();
+			}
+		};
+		try {
+			wrapper.getCalls(monitor);
+			fail("Expected cancellation after checking the first child"); //$NON-NLS-1$
+		} catch (OperationCanceledException expected) {
+			// Retry the same wrapper with a fresh monitor.
+		}
+
+		helper.assertCalls(List.of(helper.getMethod2(), helper.getMethod3()), wrapper.getCalls(new NullProgressMonitor()));
+	}
 
 	@Test
 	public void callersNoResults() throws Exception {
